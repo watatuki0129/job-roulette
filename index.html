@@ -51,7 +51,7 @@ button,input{font:inherit;color:inherit}
 .panel{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:22px 20px;margin-bottom:18px}
 .panel h2{font-size:1.05rem;font-weight:700;margin:0 0 16px}
 
-.roles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.roles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .role{border-radius:10px;padding:12px 10px 10px;text-align:center;border-top:4px solid}
 .role[data-role="T"]{background:var(--tank-soft);border-color:var(--tank)}
 .role[data-role="H"]{background:var(--heal-soft);border-color:var(--heal)}
@@ -140,11 +140,36 @@ figcaption{font-size:.82rem;color:var(--muted);margin-top:8px}
 @media (max-width:520px){
   .prow{grid-template-columns:1fr 1fr}
   .prow input{grid-column:1 / -1}
-  .role .name{font-size:.85rem}
+  .roles{grid-template-columns:1fr;gap:8px}
+  .role{display:flex;align-items:center;justify-content:space-between;text-align:left;padding:6px 8px 6px 14px;border-top:0;border-left:5px solid}
+  .role .stepper{margin-top:0}
 }
 .lockmark{font-size:.7rem;color:var(--muted);margin-left:6px;font-weight:400}
+:root{--gold:#A8740F;--gold-soft:#F6EBCF}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--gold:#E8BD5A;--gold-soft:#3A2F14}}
+:root[data-theme="dark"]{--gold:#E8BD5A;--gold-soft:#3A2F14}
+.freeopt{display:flex;flex-wrap:wrap;align-items:center;gap:0 20px}
+.rate{margin-top:16px;font-size:.92rem;color:var(--muted)}
+.rate select{margin-left:6px;padding:6px 8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.row.free{border-color:var(--gold);border-left-color:var(--gold);background:var(--gold-soft)}
+.row.free .ja{color:var(--gold)}
+.row.free .badge{box-shadow:0 0 0 3px var(--gold)}
+.fx{position:fixed;inset:0;z-index:50;background:#000;display:grid;place-items:center}
+.fx[hidden]{display:none}
+.fx video{width:100%;height:100%;object-fit:contain;background:#000}
+.fx-anim{position:absolute;inset:0;display:grid;place-items:center;overflow:hidden;background:radial-gradient(circle at 50% 50%,#3A2A08 0%,#0B0B12 70%)}
+.fx-anim[hidden]{display:none}
+.fx-rays{position:absolute;width:220vmax;height:220vmax;background:repeating-conic-gradient(rgba(232,189,90,.2) 0 8deg,transparent 8deg 20deg);animation:fxspin 6s linear infinite}
+.fx-text{position:relative;text-align:center;padding:0 20px}
+.fx-text .big{font-family:var(--serif);font-weight:800;font-size:clamp(2.6rem,12vw,6rem);letter-spacing:.08em;color:#F7E2A6;text-shadow:0 0 28px rgba(232,189,90,.75);animation:fxpop .7s cubic-bezier(.2,1.6,.4,1) both}
+.fx-text .sub{font-weight:700;font-size:clamp(1rem,4vw,1.35rem);color:#fff;margin-top:12px;animation:fxfade .6s .5s both}
+.fx-skip{position:absolute;right:calc(16px + env(safe-area-inset-right,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));padding:10px 20px;border-radius:999px;border:1px solid rgba(255,255,255,.45);background:rgba(0,0,0,.55);color:#fff;font-weight:700;cursor:pointer}
+@keyframes fxspin{to{transform:rotate(360deg)}}
+@keyframes fxpop{0%{transform:scale(.2);opacity:0}100%{transform:scale(1);opacity:1}}
+@keyframes fxfade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){
   .row.landed{animation:none}
+  .fx-rays,.fx-text .big,.fx-text .sub{animation:none}
 }
 </style>
 </head>
@@ -160,6 +185,10 @@ figcaption{font-size:.82rem;color:var(--muted);margin-top:8px}
     <div class="roles" id="roles"></div>
     <p class="total">合計 <b id="total">8</b> 人（最大24人）</p>
     <label class="switch"><input type="checkbox" id="dup"> 同じジョブの重複を許可する</label>
+    <div class="freeopt">
+      <label class="switch"><input type="checkbox" id="freeOn"> ジョブフリーを入れる</label>
+      <label class="rate">確率<select id="freeRate"><option value="5">5%</option><option value="10">10%</option><option value="20">20%</option><option value="30">30%</option><option value="100">100%（テスト用）</option></select></label>
+    </div>
     <details class="pool">
       <summary>抽選に入れるジョブを選ぶ</summary>
       <div id="pool"></div>
@@ -197,6 +226,15 @@ figcaption{font-size:.82rem;color:var(--muted);margin-top:8px}
   </section>
 </main>
 
+<div class="fx" id="fx" hidden role="dialog" aria-modal="true" aria-label="ジョブフリー演出">
+  <video id="fxVideo" playsinline preload="auto" hidden></video>
+  <div class="fx-anim" id="fxAnim" hidden>
+    <div class="fx-rays"></div>
+    <div class="fx-text"><div class="big">ジョブフリー</div><div class="sub">誰が引いたかはルーレットで発表！</div></div>
+  </div>
+  <button type="button" class="fx-skip" id="fxSkip">スキップ</button>
+</div>
+
 <script>
 (function(){
   "use strict";
@@ -213,7 +251,7 @@ figcaption{font-size:.82rem;color:var(--muted);margin-top:8px}
   const MAX = 24;
   const KEY = "miuchi-job-roulette:v2";
 
-  let state = {counts:{T:2,H:2,D:4}, players:[], dup:false, off:[]};
+  let state = {counts:{T:2,H:2,D:4}, players:[], dup:false, off:[], free:{on:true, rate:10}};
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) || "null");
     if (saved && saved.counts) state = Object.assign(state, saved);
@@ -381,6 +419,53 @@ figcaption{font-size:.82rem;color:var(--muted);margin-top:8px}
 
   $("dup").checked = !!state.dup;
   $("dup").onchange = e => { state.dup = e.target.checked; persist(); $("err").textContent = ""; };
+  $("freeOn").checked = !!state.free.on;
+  $("freeRate").value = String(state.free.rate);
+  $("freeRate").disabled = !state.free.on;
+  $("freeOn").onchange = e => { state.free.on = e.target.checked; $("freeRate").disabled = !state.free.on; persist(); };
+  $("freeRate").onchange = e => { state.free.rate = Number(e.target.value); persist(); };
+
+  /* ---------- ジョブフリー演出 ---------- */
+  // index.html と同じ場所に置いた動画を再生。見つからなければ内蔵の演出を使う
+  const VIDEO_SRC = "jobfree.mp4";
+  const fxv = $("fxVideo");
+  let videoOK = false;
+  fxv.addEventListener("loadeddata", () => { videoOK = true; });
+  fxv.addEventListener("error", () => { videoOK = false; });
+  try { fxv.src = VIDEO_SRC; fxv.load(); } catch(e) {}
+
+  function playFx(){
+    return new Promise(resolve => {
+      const fx = $("fx");
+      let done = false, t = null;
+      const onKey = e => { if (e.key === "Escape") end(); };
+      const end = () => {
+        if (done) return; done = true;
+        clearTimeout(t); document.removeEventListener("keydown", onKey);
+        try { fxv.pause(); } catch(e) {}
+        fxv.onended = null; fx.hidden = true; fxv.hidden = true; $("fxAnim").hidden = true;
+        resolve();
+      };
+      const anim = () => { clearTimeout(t); fxv.hidden = true; $("fxAnim").hidden = false; t = setTimeout(end, 2600); };
+      fx.hidden = false;
+      $("fxSkip").onclick = end;
+      document.addEventListener("keydown", onKey);
+      $("fxSkip").focus();
+      if (videoOK) {
+        $("fxAnim").hidden = true; fxv.hidden = false;
+        try { fxv.currentTime = 0; } catch(e) {}
+        fxv.muted = false;
+        fxv.onended = end;
+        t = setTimeout(end, 90000);
+        const p = fxv.play();
+        if (p && p.catch) p.catch(() => {
+          // 音ありで再生できない環境では消音で再試行し、それもダメなら内蔵演出
+          fxv.muted = true;
+          fxv.play().catch(anim);
+        });
+      } else anim();
+    });
+  }
   $("clearNames").onclick = () => { state.players.forEach(p => p.name = ""); renderPlayers(); persist(); };
   $("clearPersonal").onclick = () => { state.players.forEach(p => { p.lock = ""; p.off = []; }); openPanels.clear(); renderPlayers(); persist(); $("err").textContent = ""; };
 
@@ -466,11 +551,18 @@ figcaption{font-size:.82rem;color:var(--muted);margin-top:8px}
     }
     $("err").textContent = msg;
     if (msg) return;
+    let freeIdx = -1;
+    if (state.free.on && Math.random() * 100 < state.free.rate) {
+      freeIdx = rand(current.length);
+      const f = current[freeIdx];
+      current[freeIdx] = Object.assign({}, f, {free:true, ja:"ジョブフリー", en:ROLE_NAME[f.role] + "なら何でもOK"});
+    }
     spinning = true;
     $("start").disabled = true; $("again").disabled = true;
     $("saveImg").disabled = true; $("copyImg").disabled = true;
     $("shareMsg").textContent = ""; $("previewWrap").hidden = true;
 
+    const runSpin = () => {
     const board = $("board"); board.innerHTML = "";
     const rows = current.map(res => {
       const li = document.createElement("li"); li.className = "row"; li.dataset.role = res.role;
@@ -488,6 +580,7 @@ figcaption{font-size:.82rem;color:var(--muted);margin-top:8px}
       if (res.locked) { const m = document.createElement("span"); m.className = "lockmark"; m.textContent = "ロール固定"; pn.appendChild(m); }
       li.querySelector(".ja").textContent = res.ja;
       li.querySelector(".en").textContent = res.en;
+      if (res.free) li.classList.add("free");
       li.setAttribute("aria-label", ROLE_NAME[res.role] + "、" + res.name + "、" + res.ja);
       if (!reduced) li.classList.add("landed");
     };
@@ -509,6 +602,8 @@ figcaption{font-size:.82rem;color:var(--muted);margin-top:8px}
       landed.add(i); settle(li, current[i]);
       if (landed.size === rows.length) { clearInterval(timer); finish(); }
     }, 900 + i * 140));
+    };
+    if (freeIdx >= 0) playFx().then(runSpin); else runSpin();
   }
 
   function finish(){
@@ -534,16 +629,16 @@ figcaption{font-size:.82rem;color:var(--muted);margin-top:8px}
   async function buildCard(){
     const SERIF = '"Shippori Mincho B1", "Hiragino Mincho ProN", serif';
     const SANS = '"Zen Kaku Gothic New", "Hiragino Sans", sans-serif';
-    const allText = "ジョブルーレット結果身内" + current.map(r => r.name + r.ja).join("");
+    const allText = "ジョブルーレット結果身内" + current.map(r => r.name + r.ja + r.en).join("");
     try {
       await Promise.all([
         document.fonts.load('800 60px "Shippori Mincho B1"', allText),
         document.fonts.load('500 34px "Zen Kaku Gothic New"', allText),
-        document.fonts.load('700 26px "Zen Kaku Gothic New"', "THD0123456789/:")
+        document.fonts.load('700 26px "Zen Kaku Gothic New"', "THD0123456789/:" + allText)
       ]);
     } catch(e) {}
 
-    const C = {bg:"#121A2E", plate:"#1D2742", ink:"#EEF2FA", muted:"#94A1BF", T:"#6E97F0", H:"#5CC383", D:"#EC7272"};
+    const C = {bg:"#121A2E", plate:"#1D2742", ink:"#EEF2FA", muted:"#94A1BF", T:"#6E97F0", H:"#5CC383", D:"#EC7272", gold:"#E8BD5A", goldPlate:"#2E2A22"};
     const W = 1080, P = 64, RH = 100, GAP = 14, HEAD = 190, FOOT = 90;
     const H = HEAD + current.length * (RH + GAP) - GAP + FOOT;
     const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
@@ -562,7 +657,8 @@ figcaption{font-size:.82rem;color:var(--muted);margin-top:8px}
 
     current.forEach((r, i) => {
       const y = HEAD + i * (RH + GAP);
-      ctx.fillStyle = C.plate; rr(ctx, P, y, W - P * 2, RH, 16); ctx.fill();
+      ctx.fillStyle = r.free ? C.goldPlate : C.plate; rr(ctx, P, y, W - P * 2, RH, 16); ctx.fill();
+      if (r.free) { ctx.strokeStyle = C.gold; ctx.lineWidth = 3; ctx.stroke(); }
       ctx.save(); rr(ctx, P, y, W - P * 2, RH, 16); ctx.clip();
       ctx.fillStyle = C[r.role]; ctx.fillRect(P, y, 10, RH); ctx.restore();
 
@@ -571,7 +667,7 @@ figcaption{font-size:.82rem;color:var(--muted);margin-top:8px}
       ctx.fillStyle = C.bg; ctx.font = "700 24px " + SANS; ctx.textAlign = "center"; ctx.textBaseline = "middle";
       ctx.fillText(r.role, cx, cy + 1);
 
-      ctx.textAlign = "right"; ctx.fillStyle = C.ink; ctx.font = "800 42px " + SERIF;
+      ctx.textAlign = "right"; ctx.fillStyle = r.free ? C.gold : C.ink; ctx.font = "800 42px " + SERIF;
       const jobRight = W - P - 32;
       ctx.fillText(r.ja, jobRight, cy - 8);
       ctx.fillStyle = C.muted; ctx.font = "700 18px " + SANS;
